@@ -15,9 +15,6 @@ public class RateLimitFilter implements Filter {
     @Autowired
     private RateLimitService rateLimitService;
 
-    @Autowired
-    private FraudDetectionService fraudDetectionService;
-
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
@@ -28,15 +25,6 @@ public class RateLimitFilter implements Filter {
         String clientIp = getClientIp(httpRequest);
         String endpoint = httpRequest.getRequestURI();
         String method = httpRequest.getMethod();
-
-        String login = httpRequest.getParameter("login");
-
-        if (!fraudDetectionService.checkRequestLimit(clientIp, login, endpoint)) {
-            httpResponse.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-            httpResponse.setContentType("application/json");
-            httpResponse.getWriter().write("{\"error\":\"Rate limit exceeded\"}");
-            return;
-        }
 
         String rateKey = clientIp + ":" + endpoint + ":" + method;
 
@@ -70,12 +58,6 @@ public class RateLimitFilter implements Filter {
         if (endpoint.contains("/config/load")) {
             return RateLimitService.RateLimitTier.CONFIG_LOAD;
         }
-        if (endpoint.contains("/config/share/create")) {
-            return RateLimitService.RateLimitTier.AUTH;
-        }
-        if (endpoint.contains("/config/share/import")) {
-            return RateLimitService.RateLimitTier.AUTH;
-        }
         if (endpoint.contains("/config/share") || endpoint.contains("/config/delete")) {
             return RateLimitService.RateLimitTier.KEY_OPERATIONS;
         }
@@ -88,11 +70,11 @@ public class RateLimitFilter implements Filter {
 
     @Override
     public void init(FilterConfig filterConfig) {
-        System.out.println("EnhancedRateLimitFilter initialized");
+        System.out.println("RateLimitFilter initialized");
     }
 
     @Override
     public void destroy() {
-        System.out.println("EnhancedRateLimitFilter destroyed");
+        System.out.println("RateLimitFilter destroyed");
     }
 }

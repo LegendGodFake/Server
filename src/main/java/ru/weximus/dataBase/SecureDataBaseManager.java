@@ -203,91 +203,11 @@ public class SecureDataBaseManager {
                 "FOREIGN KEY (login) REFERENCES users(login) ON DELETE CASCADE, " +
                 "UNIQUE(login, account_name))";
 
-        String createOperationLogTable = "CREATE TABLE IF NOT EXISTS operation_log (" +
-                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                "login TEXT NOT NULL, " +
-                "operation TEXT NOT NULL, " +
-                "data_hash TEXT NOT NULL, " +
-                "ip TEXT, " +
-                "timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)";
-
         try (Statement stmt = connection.createStatement()) {
             stmt.execute(createUsersTable);
             stmt.execute(createConfigsTable);
             stmt.execute(createOneTimeKeysTable);
             stmt.execute(createAccountsTable);
-            stmt.execute(createOperationLogTable);
-        }
-    }
-
-    public boolean canCreateOneTimeKey(String login) {
-        String sql = "SELECT COUNT(*) FROM one_time_keys otk " +
-                "JOIN configs c ON otk.config_id = c.id " +
-                "WHERE c.login = ? AND DATE(otk.created_at) = DATE('now')";
-
-        try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
-            pstmt.setString(1, login);
-            ResultSet rs = pstmt.executeQuery();
-            if (rs.next()) {
-                int count = rs.getInt(1);
-                return count < 10;
-            }
-        } catch (SQLException e) {
-            System.err.println("Ошибка проверки лимита ключей: " + e.getMessage());
-        }
-        return false;
-    }
-
-    public boolean canImportConfig(String targetLogin) {
-        String sql = "SELECT COUNT(*) FROM configs " +
-                "WHERE login = ? AND DATE(created_at) = DATE('now')";
-
-        try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
-            pstmt.setString(1, targetLogin);
-            ResultSet rs = pstmt.executeQuery();
-            if (rs.next()) {
-                int count = rs.getInt(1);
-                return count < 20;
-            }
-        } catch (SQLException e) {
-            System.err.println("Ошибка проверки лимита импортов: " + e.getMessage());
-        }
-        return false;
-    }
-
-    public boolean isDuplicateOperation(String login, String operation, String dataHash) {
-        String sql = "SELECT COUNT(*) FROM operation_log " +
-                "WHERE login = ? AND operation = ? AND data_hash = ? " +
-                "AND timestamp > datetime('now', '-5 minutes')";
-
-        try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
-            pstmt.setString(1, login);
-            pstmt.setString(2, operation);
-            pstmt.setString(3, dataHash);
-            ResultSet rs = pstmt.executeQuery();
-            if (rs.next()) {
-                return rs.getInt(1) > 0;
-            }
-        } catch (SQLException e) {
-            System.err.println("Ошибка проверки дубликата: " + e.getMessage());
-        }
-        return false;
-    }
-
-    public void logOperation(String login, String operation, String dataHash, String ip) {
-        String sql = "INSERT INTO operation_log (login, operation, data_hash, ip) " +
-                "VALUES (?, ?, ?, ?)";
-
-        try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
-            pstmt.setString(1, login);
-            pstmt.setString(2, operation);
-            pstmt.setString(3, dataHash);
-            pstmt.setString(4, ip);
-            pstmt.executeUpdate();
-            connection.commit();
-        } catch (SQLException e) {
-            System.err.println("Ошибка логирования операции: " + e.getMessage());
-            rollbackQuietly();
         }
     }
 
