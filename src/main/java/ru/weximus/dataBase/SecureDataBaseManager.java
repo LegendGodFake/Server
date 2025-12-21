@@ -203,11 +203,20 @@ public class SecureDataBaseManager {
                 "FOREIGN KEY (login) REFERENCES users(login) ON DELETE CASCADE, " +
                 "UNIQUE(login, account_name))";
 
+        String createKeyUsageTable = "CREATE TABLE IF NOT EXISTS key_usage_history (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "key_value TEXT NOT NULL, " +
+                "user_login TEXT NOT NULL, " +
+                "used_at DATETIME DEFAULT CURRENT_TIMESTAMP, " +
+                "UNIQUE(key_value, user_login), " +
+                "FOREIGN KEY (key_value) REFERENCES one_time_keys(key_value) ON DELETE CASCADE)";
+
         try (Statement stmt = connection.createStatement()) {
             stmt.execute(createUsersTable);
             stmt.execute(createConfigsTable);
             stmt.execute(createOneTimeKeysTable);
             stmt.execute(createAccountsTable);
+            stmt.execute(createKeyUsageTable);
         }
     }
 
@@ -501,9 +510,16 @@ public class SecureDataBaseManager {
             int useCount = rs.getInt("use_count");
             int maxUses = rs.getInt("max_uses");
 
+            // Проверяем, использовался ли ключ уже
             if (useCount >= maxUses) {
                 pstmt.close();
-                return null;
+                return null; // Ключ уже использован
+            }
+
+            // Проверяем, использовался ли ключ этим пользователем
+            if (isKeyUsedByUser(shareKey, targetLogin)) {
+                pstmt.close();
+                return null; // Этот пользователь уже использовал этот ключ
             }
 
             String originalLogin = rs.getString("login");
@@ -514,16 +530,39 @@ public class SecureDataBaseManager {
 
             String imported = importConfig(originalLogin, originalConfigName, configData, targetLogin, newConfigName);
             if (imported != null) {
+                // Увеличиваем счетчик использования
                 PreparedStatement updateStmt = connection.prepareStatement(
                         "UPDATE one_time_keys SET use_count = use_count + 1, used_at = CURRENT_TIMESTAMP WHERE id = ?");
                 updateStmt.setInt(1, keyId);
                 updateStmt.executeUpdate();
                 updateStmt.close();
+
+                // Записываем факт использования ключа пользователем
+                recordKeyUsage(shareKey, targetLogin);
             }
             return imported;
         }
         pstmt.close();
         return null;
+    }
+
+    private boolean isKeyUsedByUser(String keyValue, String login) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM key_usage_history WHERE key_value = ? AND user_login = ?";
+        try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
+            pstmt.setString(1, keyValue);
+            pstmt.setString(2, login);
+            ResultSet rs = pstmt.executeQuery();
+            return rs.next() && rs.getInt(1) > 0;
+        }
+    }
+
+    private void recordKeyUsage(String keyValue, String userLogin) throws SQLException {
+        String sql = "INSERT INTO key_usage_history (key_value, user_login, used_at) VALUES (?, ?, CURRENT_TIMESTAMP)";
+        try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
+            pstmt.setString(1, keyValue);
+            pstmt.setString(2, userLogin);
+            pstmt.executeUpdate();
+        }
     }
 
     private String importConfig(String originalLogin, String originalConfigName,
