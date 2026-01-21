@@ -25,11 +25,9 @@ public class ToffiServerApplication {
 
     private SecureDataBaseManager dbManager;
 
-    public final static String SALT = System.getenv("TOFFI_SALT") != null ?
-            System.getenv("TOFFI_SALT") : "KjH7sP9mN3bV5cX8zQ2wE4rT6yU1iO0pL";
+    public final static String SALT = System.getenv("TOFFI_SALT");
 
-    public final static String SECRET_KEY = System.getenv("TOFFI_SECRET_KEY") != null ?
-            System.getenv("TOFFI_SECRET_KEY") : "Ae$8kLp#2qF9jM5nR3tW7yZ1xB4vG6hN8";
+    public final static String SECRET_KEY = System.getenv("TOFFI_SALT");
 
     public static void main(String[] args) {
         SpringApplication.run(ToffiServerApplication.class, args);
